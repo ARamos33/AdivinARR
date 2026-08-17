@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0,2 s — juego de adivinar canciones</title>
+<meta name="theme-color" content="#24060F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="0,2 s">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#24060F; --ink-2:#380F1D; --card:#4A1526; --line:#6B2438;
+    --acid:#F2E14C; --rose:#FF9CC0; --cream:#FBEFE4; --dim:#C99BA9;
+    --ok:#7BE0A8; --bad:#FF6B6B; --spot:#1DB954; --r:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(120% 80% at 50% -10%, #5A1830 0%, rgba(90,24,48,0) 60%), var(--ink);
+    color:var(--cream); font-family:"Instrument Sans",system-ui,-apple-system,sans-serif;
+    min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:22px 16px 60px;
+  }
+  .wrap{width:100%;max-width:560px}
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:26px}
+  h1{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:clamp(30px,9vw,44px);letter-spacing:-.03em;line-height:.95;margin:0}
+  h1 em{font-style:normal;color:var(--acid)}
+  .tag{font-family:"DM Mono",monospace;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.14em;text-align:right}
+
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+  .panel + .panel{margin-top:14px}
+  .eyebrow{font-family:"DM Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rose);margin:0 0 12px}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{font-family:"Instrument Sans",sans-serif;font-size:14px;font-weight:500;background:transparent;color:var(--cream);
+        border:1px solid var(--line);border-radius:999px;padding:9px 14px;cursor:pointer;transition:.14s}
+  .chip:hover{border-color:var(--rose)}
+  .chip[aria-pressed="true"]{background:var(--acid);color:var(--ink);border-color:var(--acid);font-weight:600}
+
+  label.field{display:block;margin-top:14px}
+  .lbl{font-family:"DM Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);display:block;margin-bottom:6px}
+  input[type=text]{width:100%;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;color:var(--cream);
+                   font-family:inherit;font-size:16px;padding:12px 14px}
+  input[type=text]:focus{outline:2px solid var(--acid);outline-offset:1px;border-color:transparent}
+  input::placeholder{color:#96697A}
+
+  .btn{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:17px;letter-spacing:-.01em;background:var(--acid);
+       color:var(--ink);border:none;border-radius:10px;padding:14px 18px;cursor:pointer;width:100%;transition:.14s}
+  .btn:hover{transform:translateY(-1px)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.ghost{background:transparent;color:var(--cream);border:1px solid var(--line);font-family:"Instrument Sans",sans-serif;font-weight:600;font-size:15px}
+  .btn.ghost:hover{border-color:var(--rose)}
+  .btn.green{background:var(--spot);color:#06210F}
+  .row{display:flex;gap:10px;margin-top:12px}
+  .row .btn{width:auto;flex:1}
+
+  .tape{margin:4px 0 18px}
+  .tape-top{display:flex;justify-content:space-between;align-items:baseline;font-family:"DM Mono",monospace;font-size:12px;color:var(--dim);margin-bottom:8px}
+  .tape-top b{color:var(--acid);font-weight:500;font-size:22px;letter-spacing:-.02em}
+  .segs{display:flex;gap:3px;height:54px;align-items:flex-end}
+  .seg{flex:0 0 auto;background:var(--ink-2);border-radius:3px;position:relative;overflow:hidden;transition:.3s}
+  .seg i{position:absolute;inset:0;background:var(--line);transform:scaleY(.28);transform-origin:bottom;transition:.35s cubic-bezier(.2,.8,.2,1)}
+  .seg.open i{background:var(--rose);transform:scaleY(1)}
+  .seg.playing i{background:var(--acid)}
+
+  .guesses{list-style:none;margin:0;padding:0}
+  .guesses li{display:flex;align-items:center;gap:10px;background:var(--ink-2);border-radius:8px;padding:10px 12px;margin-bottom:6px;font-size:14px;min-height:40px}
+  .guesses li.empty{opacity:.35}
+  .guesses .mark{font-family:"DM Mono",monospace;font-size:12px;flex:0 0 auto}
+  .guesses li.skip .mark{color:var(--dim)}
+  .guesses li.wrong .mark{color:var(--bad)}
+  .guesses li.right{background:rgba(123,224,168,.14)}
+  .guesses li.right .mark{color:var(--ok)}
+
+  .sug{position:relative}
+  .sug-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:var(--ink-2);border:1px solid var(--line);
+            border-radius:10px;max-height:210px;overflow:auto;display:none}
+  .sug-list.on{display:block}
+  .sug-list button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--cream);font-family:inherit;
+                   font-size:14px;padding:11px 13px;cursor:pointer;border-bottom:1px solid rgba(107,36,56,.5)}
+  .sug-list button:last-child{border-bottom:none}
+  .sug-list button:hover,.sug-list button.hi{background:var(--line)}
+  .sug-list button span{color:var(--dim)}
+
+  .art{display:flex;gap:14px;align-items:center;margin-bottom:14px}
+  .art img{width:76px;height:76px;border-radius:10px;flex:0 0 auto;background:var(--ink-2)}
+  .art h3{font-family:"Bricolage Grotesque",sans-serif;font-size:20px;margin:0 0 3px;letter-spacing:-.02em}
+  .art p{margin:0;color:var(--dim);font-size:14px}
+
+  .score{font-family:"DM Mono",monospace;font-size:12px;color:var(--dim);letter-spacing:.08em;text-transform:uppercase}
+  .score b{color:var(--acid);font-size:16px;font-weight:500}
+  .bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+
+  .grid{font-family:"DM Mono",monospace;font-size:18px;line-height:1.5;letter-spacing:.06em;word-break:break-all}
+  .note{color:var(--dim);font-size:13px;line-height:1.55}
+  .note code{font-family:"DM Mono",monospace;background:var(--ink-2);padding:2px 6px;border-radius:5px;color:var(--cream);font-size:12px;word-break:break-all}
+  .hidden{display:none!important}
+  .err{color:var(--bad);font-size:14px;margin-top:10px;line-height:1.5}
+  .loading{display:flex;align-items:center;gap:10px;font-family:"DM Mono",monospace;font-size:13px;color:var(--dim);margin-top:14px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--acid);animation:p .9s infinite ease-in-out;flex:0 0 auto}
+  @keyframes p{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:scale(1)}}
+  .who{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+  .who b{color:var(--spot)}
+  select{width:100%;background:var(--ink-2);border:1px solid var(--line);border-radius:10px;color:var(--cream);
+         font-family:inherit;font-size:15px;padding:12px 14px;margin-top:6px}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>0,2 <em>s</em></h1>
+    <div class="tag">adivina la canción<br>antes de que acabe</div>
+  </header>
+
+  <!-- ============ SETUP ============ -->
+  <section id="setup">
+
+    <!-- Spotify -->
+    <div class="panel">
+      <p class="eyebrow">tu música</p>
+
+      <div id="spotOff">
+        <p class="note" style="margin:0 0 12px">Conecta tu cuenta y el juego tira de tus guardadas, tus más escuchadas o cualquiera de tus playlists.</p>
+        <label class="field" style="margin-top:0">
+          <span class="lbl">Client ID de tu app de Spotify</span>
+          <input type="text" id="clientId" placeholder="1a2b3c4d..." autocomplete="off">
+        </label>
+        <div class="row"><button class="btn green" id="connect">Conectar con Spotify</button></div>
+        <details style="margin-top:14px">
+          <summary class="lbl" style="cursor:pointer">Cómo saco el Client ID (1 vez, 2 minutos)</summary>
+          <p class="note" style="margin-top:10px">
+            1. Entra en <b>developer.spotify.com/dashboard</b> y pulsa <b>Create app</b>.<br>
+            2. Nombre y descripción, lo que sea.<br>
+            3. En <b>Redirect URI</b> pega exactamente esto: <code id="redirUri"></code><br>
+            4. Marca <b>Web API</b>, guarda, y copia el Client ID de Settings.
+          </p>
+        </details>
+        <div id="fileWarn" class="err hidden">
+          Has abierto el archivo con doble clic y Spotify no acepta direcciones <code>file://</code>.
+          Deja el archivo en una carpeta, abre ahí una terminal y lanza <code>python3 -m http.server 5500 --bind 127.0.0.1</code>.
+          Luego entra en <code>http://127.0.0.1:5500/adivina-la-cancion.html</code>.
+        </div>
+      </div>
+
+      <div id="spotOn" class="hidden">
+        <div class="who"><span>Conectado como <b id="meName">…</b></span><button class="chip" id="logout">Desconectar</button></div>
+        <label class="field">
+          <span class="lbl">De dónde saco las canciones</span>
+          <select id="source">
+            <option value="saved">Mis canciones guardadas</option>
+            <option value="top_medium">Mis más escuchadas (últimos 6 meses)</option>
+            <option value="top_long">Mis más escuchadas (siempre)</option>
+            <option value="playlist">Una playlist mía…</option>
+          </select>
+        </label>
+        <label class="field hidden" id="plWrap">
+          <span class="lbl">Playlist</span>
+          <select id="playlist"></select>
+        </label>
+      </div>
+    </div>
+
+    <!-- Repertorio manual -->
+    <div class="panel">
+      <p class="eyebrow">o juega sin cuenta</p>
+      <div class="chips" id="vibes"></div>
+      <label class="field">
+        <span class="lbl">o escribe tus artistas, separados por comas</span>
+        <input type="text" id="custom" placeholder="Rosalía, Fred again.., Amaia">
+      </label>
+    </div>
+
+    <div class="panel">
+      <p class="eyebrow">modo</p>
+      <div class="chips" id="modes">
+        <button class="chip" data-mode="unlimited" aria-pressed="true">Sin límite</button>
+        <button class="chip" data-mode="run" aria-pressed="false">Partida de 10</button>
+      </div>
+      <p class="note" style="margin:12px 0 0" id="modeNote">Canción tras canción, sin marcador. Para calentar.</p>
+    </div>
+
+    <div class="row"><button class="btn" id="start">Empezar</button></div>
+    <div id="setupErr" class="err hidden"></div>
+    <div id="setupLoad" class="loading hidden"><span class="dot"></span> <span id="loadMsg">Buscando canciones…</span></div>
+    <p class="note" style="margin-top:18px">Spotify dejó de dar los fragmentos de audio por API, así que los clips salen de los previews públicos de Apple Music emparejados por artista y título. Alguna canción rara se caerá por el camino.</p>
+  </section>
+
+  <!-- ============ GAME ============ -->
+  <section id="game" class="hidden">
+    <div class="bar">
+      <div class="score" id="progress"></div>
+      <button class="chip" id="quit">Salir</button>
+    </div>
+    <div class="panel">
+      <div class="tape">
+        <div class="tape-top">
+          <span id="stageLbl">Fragmento desbloqueado</span>
+          <b id="stageVal">0,20 s</b>
+        </div>
+        <div class="segs" id="segs"></div>
+      </div>
+      <button class="btn" id="play">▶ Escuchar</button>
+      <div class="sug" style="margin-top:14px">
+        <input type="text" id="guess" placeholder="Escribe el título…" autocomplete="off" autocorrect="off" spellcheck="false">
+        <div class="sug-list" id="sugList"></div>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="skip">Saltar (+ fragmento)</button>
+        <button class="btn" id="send">Enviar</button>
+      </div>
+    </div>
+    <div class="panel">
+      <p class="eyebrow">intentos</p>
+      <ul class="guesses" id="guesses"></ul>
+    </div>
+  </section>
+
+  <!-- ============ REVEAL ============ -->
+  <section id="reveal" class="hidden">
+    <div class="panel">
+      <p class="eyebrow" id="revealHead">era esta</p>
+      <div class="art">
+        <img id="revArt" alt="">
+        <div><h3 id="revTitle"></h3><p id="revArtist"></p></div>
+      </div>
+      <button class="btn ghost" id="playFull">▶ Escuchar el fragmento entero</button>
+      <div class="row"><button class="btn" id="next">Siguiente canción</button></div>
+    </div>
+  </section>
+
+  <!-- ============ RESULT ============ -->
+  <section id="result" class="hidden">
+    <div class="panel">
+      <p class="eyebrow">partida terminada</p>
+      <div class="bar" style="margin-bottom:16px">
+        <div class="score">Puntuación<br><b id="finalScore">0</b></div>
+        <div class="score" style="text-align:right">Aciertos<br><b id="finalHits">0/10</b></div>
+      </div>
+      <div class="grid" id="finalGrid"></div>
+      <p class="note" id="bestNote" style="margin-top:14px"></p>
+      <div class="row">
+        <button class="btn ghost" id="copy">Copiar resultado</button>
+        <button class="btn" id="again">Otra partida</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+/* =============================================================
+   Constantes
+============================================================= */
+const VIBES = {
+  "White girl music": ["Taylor Swift","Lana Del Rey","Gracie Abrams","Sabrina Carpenter","Olivia Rodrigo","Chappell Roan","Clairo","Phoebe Bridgers","Mitski","beabadoobee","Lorde","The 1975"],
+  "Reggaetón": ["Bad Bunny","Daddy Yankee","Karol G","Feid","Rauw Alejandro","J Balvin","Don Omar","Myke Towers","Tainy"],
+  "Indie español": ["Carolina Durante","Vetusta Morla","Love of Lesbian","Hinds","Cariño","La Casa Azul","Los Planetas","Rigoberta Bandini","Alizzz","Amaia"],
+  "2000s": ["Coldplay","The Killers","Kanye West","Rihanna","Gorillaz","Amy Winehouse","OutKast","Arctic Monkeys","Beyoncé","Franz Ferdinand"],
+  "Rock clásico": ["Queen","Led Zeppelin","The Beatles","Pink Floyd","AC/DC","David Bowie","Fleetwood Mac","The Rolling Stones","Nirvana","The Police"],
+  "Pop español": ["Rosalía","Aitana","C. Tangana","Quevedo","Estopa","Melendi","Pablo Alborán","Lola Índigo","Dani Fernández","Leiva"],
+  "Electrónica": ["Fred again..","Daft Punk","Disclosure","Jamie xx","Bicep","Peggy Gou","ODESZA","Justice","Four Tet","Caribou"]
+};
+const STAGES = [0.2, 0.6, 1.5, 3, 6, 12];
+const POINTS = [100, 75, 55, 35, 20, 10];
+const RUN_LEN = 10;
+const SCOPES = "user-library-read user-top-read playlist-read-private";
+const REDIRECT = location.origin + location.pathname;
+
+const $ = id => document.getElementById(id);
+
+/* =============================================================
+   Utilidades
+============================================================= */
+function norm(s){
+  return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/\(.*?\)|\[.*?\]/g," ").replace(/\s-\s.*$/,"").replace(/feat\.?.*$/,"")
+    .replace(/[^a-z0-9]/g," ").replace(/\s+/g," ").trim();
+}
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+let jsonpId = 0;
+function jsonp(url){
+  return new Promise((resolve, reject) => {
+    const cb = "__cb_" + (++jsonpId);
+    const s = document.createElement("script");
+    const timer = setTimeout(() => { cleanup(); reject(new Error("timeout")); }, 9000);
+    function cleanup(){ clearTimeout(timer); delete window[cb]; s.remove(); }
+    window[cb] = d => { cleanup(); resolve(d); };
+    s.onerror = () => { cleanup(); reject(new Error("network")); };
+    s.src = url + "&callback=" + cb;
+    document.body.appendChild(s);
+  });
+}
+
+/* ---- iTunes: catálogo por artista y emparejado de un tema ---- */
+const IT = "https://itunes.apple.com/search?country=ES&media=music&entity=song&";
+
+async function tracksForTerm(term){
+  let out = [];
+  try{ out = (await jsonp(IT + "limit=14&attribute=artistTerm&term=" + encodeURIComponent(term))).results || []; }catch(e){}
+  if(out.length < 4){
+    try{ out = out.concat((await jsonp(IT + "limit=14&term=" + encodeURIComponent(term))).results || []); }catch(e){}
+  }
+  return out;
+}
+
+async function findPreview(artist, title){
+  const q = artist + " " + title;
+  let res = [];
+  try{ res = (await jsonp(IT + "limit=6&term=" + encodeURIComponent(q))).results || []; }catch(e){ return null; }
+  const nt = norm(title), na = norm(artist);
+  let best = res.find(r => r.previewUrl && norm(r.trackName) === nt && norm(r.artistName).includes(na.split(" ")[0]));
+  if(!best) best = res.find(r => r.previewUrl && (norm(r.trackName).includes(nt) || nt.includes(norm(r.trackName))));
+  if(!best) return null;
+  return { title, artist, preview: best.previewUrl, art: (best.artworkUrl100||"").replace("100x100","300x300"), key: na+"|"+nt };
+}
+
+/* =============================================================
+   Spotify · PKCE
+============================================================= */
+const SP = {
+  token: null, refresh: null, exp: 0, id: localStorage.getItem("sp_client_id") || ""
+};
+
+function b64url(buf){
+  return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+async function challenge(v){ return b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))); }
+function randStr(n){
+  const c = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+  return Array.from(crypto.getRandomValues(new Uint8Array(n)), b => c[b % c.length]).join("");
+}
+
+async function spotifyLogin(){
+  const id = $("clientId").value.trim();
+  if(!id) return setupErr("Pega antes el Client ID de tu app.");
+  if(location.protocol === "file:") return $("fileWarn").classList.remove("hidden");
+  localStorage.setItem("sp_client_id", id);
+  const verifier = randStr(64);
+  sessionStorage.setItem("sp_verifier", verifier);
+  const p = new URLSearchParams({
+    client_id: id, response_type: "code", redirect_uri: REDIRECT,
+    scope: SCOPES, code_challenge_method: "S256", code_challenge: await challenge(verifier)
+  });
+  location.href = "https://accounts.spotify.com/authorize?" + p;
+}
+
+async function exchangeCode(code){
+  const verifier = sessionStorage.getItem("sp_verifier");
+  const body = new URLSearchParams({
+    client_id: SP.id, grant_type: "authorization_code", code,
+    redirect_uri: REDIRECT, code_verifier: verifier
+  });
+  const r = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body
+  });
+  if(!r.ok) throw new Error("token");
+  saveToken(await r.json());
+}
+
+async function refreshToken(){
+  if(!SP.refresh) throw new Error("no refresh");
+  const body = new URLSearchParams({ client_id: SP.id, grant_type: "refresh_token", refresh_token: SP.refresh });
+  const r = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body
+  });
+  if(!r.ok) throw new Error("refresh");
+  saveToken(await r.json());
+}
+
+function saveToken(d){
+  SP.token = d.access_token;
+  if(d.refresh_token) SP.refresh = d.refresh_token;
+  SP.exp = Date.now() + (d.expires_in - 60) * 1000;
+  localStorage.setItem("sp_tok", JSON.stringify({ t: SP.token, r: SP.refresh, e: SP.exp }));
+}
+function loadToken(){
+  try{
+    const d = JSON.parse(localStorage.getItem("sp_tok") || "null");
+    if(d){ SP.token = d.t; SP.refresh = d.r; SP.exp = d.e; }
+  }catch(e){}
+}
+function spotifyLogout(){
+  SP.token = SP.refresh = null; SP.exp = 0;
+  localStorage.removeItem("sp_tok");
+  $("spotOn").classList.add("hidden");
+  $("spotOff").classList.remove("hidden");
+}
+
+async function api(path){
+  if(Date.now() > SP.exp) await refreshToken();
+  const r = await fetch("https://api.spotify.com/v1" + path, { headers: { Authorization: "Bearer " + SP.token } });
+  if(r.status === 401){ await refreshToken(); return api(path); }
+  if(!r.ok) throw new Error("api " + r.status);
+  return r.json();
+}
+
+/* ---- Traer candidatos de Spotify ---- */
+async function spotifyCandidates(){
+  const src = $("source").value;
+  let items = [];
+
+  if(src === "saved"){
+    const first = await api("/me/tracks?limit=1");
+    const total = first.total || 0;
+    const offsets = new Set([0]);
+    while(offsets.size < Math.min(4, Math.ceil(total / 50) || 1)){
+      offsets.add(Math.floor(Math.random() * Math.max(1, total - 50)));
+    }
+    for(const o of offsets){
+      const d = await api(`/me/tracks?limit=50&offset=${o}`);
+      items = items.concat((d.items || []).map(i => i.track));
+    }
+  }else if(src.startsWith("top")){
+    const range = src === "top_long" ? "long_term" : "medium_term";
+    const d = await api(`/me/top/tracks?limit=50&time_range=${range}`);
+    items = d.items || [];
+  }else{
+    const pid = $("playlist").value;
+    const first = await api(`/playlists/${pid}/tracks?limit=1`);
+    const total = first.total || 0;
+    const offsets = new Set([0]);
+    while(offsets.size < Math.min(3, Math.ceil(total / 50) || 1)){
+      offsets.add(Math.floor(Math.random() * Math.max(1, total - 50)));
+    }
+    for(const o of offsets){
+      const d = await api(`/playlists/${pid}/tracks?limit=50&offset=${o}`);
+      items = items.concat((d.items || []).map(i => i.track));
+    }
+  }
+
+  const seen = new Set(), out = [];
+  for(const t of items){
+    if(!t || !t.name || !t.artists || !t.artists.length) continue;
+    const artist = t.artists[0].name;
+    const k = norm(artist) + "|" + norm(t.name);
+    if(seen.has(k)) continue;
+    seen.add(k);
+    out.push({ artist, title: t.name });
+  }
+  return shuffle(out);
+}
+
+/* ---- Resolver previews por lotes hasta tener suficientes ---- */
+async function resolvePool(cands, want){
+  const pool = [];
+  for(let i = 0; i < cands.length && pool.length < want; i += 6){
+    const batch = cands.slice(i, i + 6);
+    const found = await Promise.all(batch.map(c => findPreview(c.artist, c.title).catch(() => null)));
+    found.forEach(f => { if(f) pool.push(f); });
+    $("loadMsg").textContent = `Preparando canciones… ${pool.length}`;
+  }
+  return pool;
+}
+
+/* =============================================================
+   Estado del juego
+============================================================= */
+const S = { mode:"unlimited", vibe:"White girl music", label:"", pool:[], queue:[], round:0, score:0, hits:0, marks:[], track:null, stage:0, offset:0, guesses:[], done:false };
+const audio = $("audio");
+let rafId = null;
+
+/* =============================================================
+   Arranque de página
+============================================================= */
+(async function boot(){
+  $("redirUri").textContent = REDIRECT;
+  if(location.protocol === "file:") $("fileWarn").classList.remove("hidden");
+  $("clientId").value = SP.id;
+  loadToken();
+
+  const params = new URLSearchParams(location.search);
+  if(params.get("code")){
+    try{
+      await exchangeCode(params.get("code"));
+      history.replaceState({}, "", REDIRECT);
+    }catch(e){ setupErr("Spotify rechazó la conexión. Revisa que el Redirect URI del dashboard sea exactamente el de arriba."); }
+  }else if(params.get("error")){
+    history.replaceState({}, "", REDIRECT);
+    setupErr("Cancelaste la conexión con Spotify.");
+  }
+  if(SP.token) await afterLogin();
+})();
+
+async function afterLogin(){
+  try{
+    const me = await api("/me");
+    $("meName").textContent = me.display_name || me.id;
+    $("spotOff").classList.add("hidden");
+    $("spotOn").classList.remove("hidden");
+    const pls = await api("/me/playlists?limit=50");
+    const sel = $("playlist");
+    sel.innerHTML = "";
+    (pls.items || []).forEach(p => {
+      const o = document.createElement("option");
+      o.value = p.id; o.textContent = `${p.name} (${p.tracks.total})`;
+      sel.appendChild(o);
+    });
+  }catch(e){ spotifyLogout(); }
+}
+
+$("connect").onclick = spotifyLogin;
+$("logout").onclick = spotifyLogout;
+$("source").onchange = () => $("plWrap").classList.toggle("hidden", $("source").value !== "playlist");
+
+/* =============================================================
+   Setup UI
+============================================================= */
+const vibesBox = $("vibes");
+Object.keys(VIBES).forEach((name, i) => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = name;
+  b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+  b.onclick = () => {
+    [...vibesBox.children].forEach(c => c.setAttribute("aria-pressed","false"));
+    b.setAttribute("aria-pressed","true");
+    S.vibe = name; $("custom").value = "";
+  };
+  vibesBox.appendChild(b);
+});
+$("custom").addEventListener("input", () => {
+  if($("custom").value.trim()) [...vibesBox.children].forEach(c => c.setAttribute("aria-pressed","false"));
+});
+$("modes").addEventListener("click", e => {
+  const b = e.target.closest("[data-mode]"); if(!b) return;
+  [...$("modes").children].forEach(c => c.setAttribute("aria-pressed","false"));
+  b.setAttribute("aria-pressed","true");
+  S.mode = b.dataset.mode;
+  $("modeNote").textContent = S.mode === "run"
+    ? "10 canciones. Cuanto antes la caces, más puntos. Al final te llevas un resultado para picar a tus amigos."
+    : "Canción tras canción, sin marcador. Para calentar.";
+});
+
+function setupErr(msg){ $("setupErr").textContent = msg; $("setupErr").classList.remove("hidden"); }
+
+$("start").onclick = async () => {
+  $("setupErr").classList.add("hidden");
+  $("setupLoad").classList.remove("hidden");
+  $("start").disabled = true;
+  const usingSpotify = !!SP.token && !$("spotOn").classList.contains("hidden");
+
+  try{
+    let pool;
+    if(usingSpotify){
+      $("loadMsg").textContent = "Leyendo tu biblioteca…";
+      const cands = await spotifyCandidates();
+      if(!cands.length) throw new Error("vacio");
+      pool = await resolvePool(cands, 30);
+      S.label = $("source").value === "playlist"
+        ? $("playlist").options[$("playlist").selectedIndex].text
+        : $("source").options[$("source").selectedIndex].text;
+    }else{
+      $("loadMsg").textContent = "Buscando canciones…";
+      const custom = $("custom").value.trim();
+      const terms = custom ? custom.split(",").map(s => s.trim()).filter(Boolean) : VIBES[S.vibe];
+      const lists = await Promise.all(terms.map(t => tracksForTerm(t).catch(() => [])));
+      const seen = new Set(); pool = [];
+      lists.flat().forEach(t => {
+        if(!t.previewUrl || !t.trackName || !t.artistName) return;
+        const k = norm(t.artistName) + "|" + norm(t.trackName);
+        if(seen.has(k)) return; seen.add(k);
+        pool.push({ title:t.trackName, artist:t.artistName, preview:t.previewUrl, art:(t.artworkUrl100||"").replace("100x100","300x300"), key:k });
+      });
+      S.label = custom || S.vibe;
+    }
+
+    if(pool.length < 8) throw new Error("pocas");
+    S.pool = pool;
+    S.queue = shuffle(pool.slice());
+    S.round = 0; S.score = 0; S.hits = 0; S.marks = [];
+    show("game");
+    nextTrack();
+  }catch(err){
+    setupErr(
+      err.message === "pocas" ? "Han salido muy pocas canciones con fragmento disponible. Prueba con otra fuente o con más artistas."
+      : err.message === "vacio" ? "Ahí no hay canciones. Elige otra fuente."
+      : "No se ha podido cargar. Revisa la conexión, y si venías de Spotify, vuelve a conectar."
+    );
+  }finally{
+    $("setupLoad").classList.add("hidden");
+    $("start").disabled = false;
+  }
+};
+
+function show(which){ ["setup","game","reveal","result"].forEach(s => $(s).classList.toggle("hidden", s !== which)); }
+
+/* =============================================================
+   Ronda
+============================================================= */
+function nextTrack(){
+  if(S.mode === "run" && S.round >= RUN_LEN) return endRun();
+  if(!S.queue.length) S.queue = shuffle(S.pool.slice());
+  S.track = S.queue.pop();
+  S.stage = 0; S.guesses = []; S.done = false; S.offset = 0;
+
+  audio.src = S.track.preview;
+  audio.load();
+  audio.onloadedmetadata = () => {
+    const dur = isFinite(audio.duration) ? audio.duration : 30;
+    const max = Math.max(0, dur - STAGES[STAGES.length - 1] - 0.5);
+    S.offset = Math.random() * max;
+  };
+
+  $("guess").value = "";
+  closeSug(); renderSegs(); renderGuesses(); renderProgress();
+  show("game"); $("guess").focus();
+}
+
+function renderProgress(){
+  $("progress").innerHTML = S.mode === "run"
+    ? `Canción <b>${Math.min(S.round + 1, RUN_LEN)}</b> de ${RUN_LEN} &nbsp;·&nbsp; Puntos <b>${S.score}</b>`
+    : `Modo sin límite`;
+}
+
+function renderSegs(){
+  const box = $("segs"); box.innerHTML = "";
+  STAGES.forEach((sec, i) => {
+    const prev = i === 0 ? 0 : STAGES[i-1];
+    const d = document.createElement("div");
+    d.className = "seg" + (i <= S.stage ? " open" : "");
+    d.style.flex = (sec - prev) + " 0 0";
+    d.style.height = (26 + i * 5) + "px";
+    d.innerHTML = "<i></i>";
+    box.appendChild(d);
+  });
+  $("stageVal").textContent = STAGES[S.stage].toFixed(2).replace(".", ",") + " s";
+}
+
+function renderGuesses(){
+  const ul = $("guesses"); ul.innerHTML = "";
+  for(let i = 0; i < STAGES.length; i++){
+    const g = S.guesses[i];
+    const li = document.createElement("li");
+    if(!g){ li.className = "empty"; li.innerHTML = `<span class="mark">${i+1}</span><span>—</span>`; }
+    else{
+      li.className = g.type;
+      const mark = g.type === "right" ? "✓" : g.type === "skip" ? "→" : "✕";
+      li.innerHTML = `<span class="mark">${mark}</span><span>${g.text}</span>`;
+    }
+    ul.appendChild(li);
+  }
+}
+
+/* ---- reproducción desde un punto aleatorio ---- */
+function playClip(seconds){
+  cancelAnimationFrame(rafId);
+  audio.pause();
+  const dur = isFinite(audio.duration) ? audio.duration : 30;
+  const start = Math.max(0, Math.min(S.offset, dur - seconds - 0.1));
+  const seg = $("segs").children[S.stage];
+  // el cronómetro no arranca hasta que suena de verdad: en móvil el buffer
+  // puede tardar más que el propio fragmento
+  const begin = () => {
+    if(seg) seg.classList.add("playing");
+    const t0 = performance.now();
+    const tick = now => {
+      if(now - t0 >= seconds * 1000){
+        audio.pause();
+        if(seg) seg.classList.remove("playing");
+        return;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  };
+  audio.addEventListener("playing", begin, { once: true });
+  try{ audio.currentTime = start; }catch(e){}
+  const p = audio.play(); if(p && p.catch) p.catch(() => {});
+}
+$("play").onclick = () => playClip(STAGES[S.stage]);
+$("playFull").onclick = () => { cancelAnimationFrame(rafId); try{ audio.currentTime = 0; }catch(e){} audio.play().catch(() => {}); };
+
+/* ---- autocompletado ---- */
+let sugIndex = -1;
+function openSug(items){
+  const box = $("sugList"); box.innerHTML = ""; sugIndex = -1;
+  if(!items.length) return closeSug();
+  items.forEach(t => {
+    const b = document.createElement("button"); b.type = "button";
+    b.innerHTML = `${t.title} <span>· ${t.artist}</span>`;
+    b.onclick = () => { $("guess").value = t.title; closeSug(); submit(); };
+    box.appendChild(b);
+  });
+  box.classList.add("on");
+}
+function closeSug(){ $("sugList").classList.remove("on"); sugIndex = -1; }
+
+$("guess").addEventListener("input", () => {
+  const q = norm($("guess").value);
+  if(!q) return closeSug();
+  openSug(S.pool.filter(t => norm(t.title).includes(q) || norm(t.artist).includes(q)).slice(0, 8));
+});
+$("guess").addEventListener("keydown", e => {
+  const opts = [...$("sugList").querySelectorAll("button")];
+  if(e.key === "ArrowDown" && opts.length){ e.preventDefault(); sugIndex = Math.min(sugIndex + 1, opts.length - 1); }
+  else if(e.key === "ArrowUp" && opts.length){ e.preventDefault(); sugIndex = Math.max(sugIndex - 1, 0); }
+  else if(e.key === "Enter"){ e.preventDefault(); if(sugIndex >= 0 && opts[sugIndex]) return opts[sugIndex].click(); return submit(); }
+  else if(e.key === "Escape"){ return closeSug(); }
+  opts.forEach((o, i) => o.classList.toggle("hi", i === sugIndex));
+});
+document.addEventListener("click", e => { if(!e.target.closest(".sug")) closeSug(); });
+
+/* ---- envío ---- */
+$("send").onclick = submit;
+$("skip").onclick = () => advance({ type:"skip", text:"Saltada" });
+
+function submit(){
+  const raw = $("guess").value.trim();
+  if(!raw || S.done) return;
+  closeSug();
+  const g = norm(raw), t = norm(S.track.title);
+  const ok = g === t || (g.length > 6 && t.startsWith(g));
+  if(ok){ S.guesses.push({ type:"right", text:raw }); win(); }
+  else advance({ type:"wrong", text:raw });
+  $("guess").value = "";
+}
+
+function advance(entry){
+  S.guesses.push(entry);
+  if(S.stage >= STAGES.length - 1) return lose();
+  S.stage++;
+  renderSegs(); renderGuesses(); playClip(STAGES[S.stage]);
+}
+
+function win(){
+  S.done = true;
+  const pts = POINTS[S.stage];
+  S.score += pts; S.hits++;
+  S.marks.push(["🟩","🟩","🟨","🟨","🟧","🟥"][S.stage]);
+  finishRound(true, pts);
+}
+function lose(){ S.done = true; S.marks.push("⬛"); finishRound(false, 0); }
+
+function finishRound(won, pts){
+  S.round++; renderGuesses();
+  $("revealHead").textContent = won
+    ? `La cazaste en ${S.stage + 1} ${S.stage === 0 ? "intento" : "intentos"} · +${pts} puntos`
+    : "Se te escapó. Era esta";
+  $("revTitle").textContent = S.track.title;
+  $("revArtist").textContent = S.track.artist;
+  $("revArt").src = S.track.art;
+  $("next").textContent = (S.mode === "run" && S.round >= RUN_LEN) ? "Ver resultado" : "Siguiente canción";
+  show("reveal");
+}
+
+$("next").onclick = () => { audio.pause(); nextTrack(); };
+$("quit").onclick = () => { audio.pause(); show("setup"); };
+
+/* =============================================================
+   Fin de partida
+============================================================= */
+function endRun(){
+  audio.pause();
+  $("finalScore").textContent = S.score;
+  $("finalHits").textContent = S.hits + "/" + RUN_LEN;
+  $("finalGrid").textContent = S.marks.join("");
+  const k = "h02_best_" + norm(S.label);
+  let best = 0;
+  try{ best = parseInt(localStorage.getItem(k) || "0", 10); }catch(e){}
+  if(S.score > best){
+    try{ localStorage.setItem(k, String(S.score)); }catch(e){}
+    $("bestNote").textContent = "Récord nuevo con esta fuente.";
+  }else{
+    $("bestNote").textContent = "Tu récord aquí: " + best + " puntos.";
+  }
+  show("result");
+}
+
+$("copy").onclick = () => {
+  const txt = `0,2 s · ${S.label}\n${S.score} puntos · ${S.hits}/${RUN_LEN}\n${S.marks.join("")}`;
+  navigator.clipboard.writeText(txt).then(
+    () => { $("copy").textContent = "Copiado"; setTimeout(() => $("copy").textContent = "Copiar resultado", 1600); },
+    () => { $("copy").textContent = "No se pudo copiar"; }
+  );
+};
+$("again").onclick = () => {
+  S.round = 0; S.score = 0; S.hits = 0; S.marks = [];
+  S.queue = shuffle(S.pool.slice());
+  nextTrack();
+};
+</script>
+</body>
+</html>
