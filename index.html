@@ -200,6 +200,26 @@
     </div>
 
     <div class="panel">
+      <p class="eyebrow">mezcla de bibliotecas</p>
+      <p class="note" style="margin:0 0 12px">Cada persona conecta su Spotify una vez y su música queda guardada aquí. Marca de quién quieres que salgan las canciones: de uno, de varios o de todos.</p>
+      <div class="chips" id="profiles"></div>
+      <div class="row">
+        <button class="btn ghost" id="saveLib">Guardar la mía</button>
+        <button class="btn ghost" id="importLib">Pegar código</button>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="exportLib">Copiar mi código para un amigo</button></div>
+    </div>
+
+    <div class="panel">
+      <p class="eyebrow">por dónde suena</p>
+      <div class="chips" id="starts">
+        <button class="chip" data-start="random" aria-pressed="true">Un momento al azar</button>
+        <button class="chip" data-start="begin" aria-pressed="false">Siempre por el mismo sitio</button>
+      </div>
+      <p class="note" style="margin:12px 0 0" id="startNote">Cada ronda entra por un punto distinto del fragmento. Más difícil y más variado.</p>
+    </div>
+
+    <div class="panel">
       <p class="eyebrow">modo</p>
       <div class="chips" id="modes">
         <button class="chip" data-mode="unlimited" aria-pressed="true">Sin límite</button>
@@ -329,6 +349,16 @@ function sameArtist(a, b){
   if(!x || !y) return false;
   return x === y || x.includes(y) || y.includes(x);
 }
+// Spotify y Apple no ordenan igual los artistas de una colaboración: basta con
+// que compartan una palabra con peso para darlo por bueno
+function artistMatch(list, appleName){
+  const words = new Set(norm(appleName).split(" ").filter(w => w.length > 2));
+  return list.some(a => {
+    if(sameArtist(a, appleName)) return true;
+    const mine = norm(a).split(" ").filter(w => w.length > 2);
+    return mine.length && words.size && mine.some(w => words.has(w));
+  });
+}
 function isFake(r){ return FAKE.test(`${r.trackName} ${r.collectionName||""} ${r.artistName}`); }
 
 async function tracksForTerm(term){
@@ -341,15 +371,16 @@ async function tracksForTerm(term){
   return out.filter(r => r.previewUrl && !isFake(r) && sameArtist(r.artistName, term));
 }
 
-async function findPreview(artist, title){
+async function findPreview(artists, title, who){
+  const list = Array.isArray(artists) ? artists : [artists];
   let res = [];
-  try{ res = (await jsonp(IT + "limit=10&term=" + encodeURIComponent(artist + " " + title))).results || []; }catch(e){ return null; }
+  try{ res = (await jsonp(IT + "limit=10&term=" + encodeURIComponent(list[0] + " " + title))).results || []; }catch(e){ return null; }
   const nt = norm(title);
-  const usable = res.filter(r => r.previewUrl && !isFake(r) && sameArtist(r.artistName, artist));
+  const usable = res.filter(r => r.previewUrl && !isFake(r) && artistMatch(list, r.artistName));
   let best = usable.find(r => norm(r.trackName) === nt)
           || usable.find(r => norm(r.trackName).startsWith(nt) || nt.startsWith(norm(r.trackName)));
   if(!best) return null;               // antes se colaba cualquier cosa: mejor saltarla
-  return { title, artist, preview: best.previewUrl, art: (best.artworkUrl100||"").replace("100x100","300x300"), key: norm(artist)+"|"+nt };
+  return { title, artist: list[0], who, preview: best.previewUrl, art: (best.artworkUrl100||"").replace("100x100","300x300"), key: norm(list[0])+"|"+nt };
 }
 
 /* =============================================================
@@ -373,7 +404,7 @@ async function spotifyLogin(){
   sessionStorage.setItem("sp_verifier", verifier);
   const p = new URLSearchParams({
     client_id:id, response_type:"code", redirect_uri:REDIRECT, scope:SCOPES,
-    code_challenge_method:"S256", code_challenge: await challenge(verifier)
+    code_challenge_method:"S256", code_challenge: await challenge(verifier), show_dialog:"true" 
   });
   location.href = "https://accounts.spotify.com/authorize?" + p;
 }
@@ -448,22 +479,27 @@ async function spotifyCandidates(){
   const seen = new Set(), out = [];
   for(const t of items){
     if(!t || !t.name || !t.artists || !t.artists.length) continue;
-    const artist = t.artists[0].name;
-    const k = norm(artist) + "|" + norm(t.name);
+    const names = t.artists.map(a => a.name).filter(Boolean);
+    const k = norm(names[0]) + "|" + norm(t.name);
     if(seen.has(k)) continue;
     seen.add(k);
-    out.push({ artist, title: t.name });
+    out.push({ artist: names[0], artists: names, title: t.name });
   }
   return shuffle(out);
 }
 
+let lastTried = 0;
 async function resolvePool(cands, want){
   const pool = [];
+  lastTried = 0;
+  // de cuatro en cuatro y con pausa: Apple corta el grifo si se le pide de golpe
   while(cands.length && pool.length < want){
-    const batch = cands.splice(0, 6);       // consume: lo que queda es la reserva
-    const found = await Promise.all(batch.map(c => findPreview(c.artist, c.title).catch(() => null)));
+    const batch = cands.splice(0, 4);
+    lastTried += batch.length;
+    const found = await Promise.all(batch.map(c => findPreview(c.artists || c.artist, c.title, c.who).catch(() => null)));
     found.forEach(f => { if(f) pool.push(f); });
     $("loadMsg").textContent = `Preparando canciones… ${pool.length}`;
+    if(cands.length && pool.length < want) await new Promise(r => setTimeout(r, 250));
   }
   return pool;
 }
@@ -484,9 +520,9 @@ async function topUp(){
   topping = true;
   try{
     let added = [];
-    if(S.tab === "spotify" && S.cands.length){
-      const batch = S.cands.splice(0, 12);
-      const found = await Promise.all(batch.map(c => findPreview(c.artist, c.title).catch(() => null)));
+    if((S.mix.size || S.tab === "spotify") && S.cands.length){
+      const batch = S.cands.splice(0, 6);
+      const found = await Promise.all(batch.map(c => findPreview(c.artists || c.artist, c.title, c.who).catch(() => null)));
       added = found.filter(Boolean);
     }else if(S.terms.length){
       const list = await tracksForTerm(S.terms.shift()).catch(() => []);
@@ -504,7 +540,59 @@ async function topUp(){
 /* =============================================================
    Estado
 ============================================================= */
-const S = { mode:"unlimited", tab:"styles", vibes:new Set(["White girl music"]), label:"", pool:[], queue:[], cands:[], terms:[], keys:new Set(), round:0, score:0, hits:0, marks:[], track:null, stage:0, offset:0, guesses:[], done:false };
+const S = { mode:"unlimited", tab:"styles", start:"random", vibes:new Set(["White girl music"]), mix:new Set(), label:"", pool:[], queue:[], cands:[], terms:[], keys:new Set(), round:0, score:0, hits:0, marks:[], track:null, stage:0, offset:0, guesses:[], done:false };
+
+/* ---- bibliotecas guardadas (una por persona, en este navegador) ---- */
+function loadProfiles(){ try{ return JSON.parse(localStorage.getItem("adv_profiles") || "{}"); }catch(e){ return {}; } }
+function writeProfiles(p){ try{ localStorage.setItem("adv_profiles", JSON.stringify(p)); }catch(e){} }
+
+function renderProfiles(){
+  const box = $("profiles"), p = loadProfiles(), names = Object.keys(p);
+  box.innerHTML = "";
+  if(!names.length){
+    box.innerHTML = '<span class="note">Todavía no hay ninguna guardada.</span>';
+    return;
+  }
+  names.forEach(n => {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.textContent = `${n} · ${p[n].t.length}`;
+    b.setAttribute("aria-pressed", String(S.mix.has(n)));
+    b.onclick = () => {
+      if(S.mix.has(n)) S.mix.delete(n); else S.mix.add(n);
+      b.setAttribute("aria-pressed", String(S.mix.has(n)));
+    };
+    b.oncontextmenu = e => {
+      e.preventDefault();
+      if(confirm(`¿Quitar la biblioteca de ${n}?`)){
+        const all = loadProfiles(); delete all[n]; writeProfiles(all);
+        S.mix.delete(n); renderProfiles();
+      }
+    };
+    box.appendChild(b);
+  });
+}
+
+function storeProfile(name, tracks){
+  const p = loadProfiles();
+  p[name] = { n: name, t: tracks.slice(0, 150).map(c => [c.artists ? c.artists.join("|") : c.artist, c.title]) };
+  writeProfiles(p);
+  S.mix.add(name);
+  renderProfiles();
+}
+
+function profileTracks(names){
+  const p = loadProfiles(), out = [], seen = new Set();
+  names.forEach(n => {
+    (p[n] ? p[n].t : []).forEach(([a, title]) => {
+      const artists = a.split("|");
+      const k = norm(artists[0]) + "|" + norm(title);
+      if(seen.has(k)) return; seen.add(k);
+      out.push({ artist: artists[0], artists, title, who: n });
+    });
+  });
+  return shuffle(out);
+}
 const audio = $("audio");
 let rafId = null;
 
@@ -518,6 +606,7 @@ function setupErr(msg){ $("setupErr").textContent = msg; $("setupErr").classList
   $("redirUri").textContent = REDIRECT;
   if(location.protocol === "file:") $("fileWarn").classList.remove("hidden");
   $("clientId").value = SP.id;
+  renderProfiles();
   loadToken();
 
   const params = new URLSearchParams(location.search);
@@ -587,20 +676,83 @@ $("modes").addEventListener("click", e => {
     : "Canción tras canción, sin marcador. Para calentar.";
 });
 
+$("starts").addEventListener("click", e => {
+  const b = e.target.closest("[data-start]"); if(!b) return;
+  [...$("starts").children].forEach(c => c.setAttribute("aria-pressed","false"));
+  b.setAttribute("aria-pressed","true");
+  S.start = b.dataset.start;
+  $("startNote").textContent = S.start === "begin"
+    ? "Entra siempre por el principio del fragmento. Como el fragmento suele empezar en el estribillo, es el modo fácil."
+    : "Cada ronda entra por un punto distinto del fragmento. Más difícil y más variado.";
+});
+
+/* ---- guardar / compartir bibliotecas ---- */
+$("saveLib").onclick = async () => {
+  if(!SP.token) return setupErr("Conecta primero una cuenta de Spotify en la pestaña Mi Spotify.");
+  $("setupErr").classList.add("hidden");
+  $("setupLoad").classList.remove("hidden");
+  $("loadMsg").textContent = "Leyendo la biblioteca…";
+  try{
+    const me = await api("/me");
+    const name = (me.display_name || me.id).trim();
+    const cands = await spotifyCandidates();
+    if(!cands.length) throw new Error("vacio");
+    storeProfile(name, cands);
+    $("loadMsg").textContent = `Guardadas ${Math.min(cands.length,150)} canciones de ${name}.`;
+    setTimeout(() => $("setupLoad").classList.add("hidden"), 2500);
+  }catch(e){
+    $("setupLoad").classList.add("hidden");
+    setupErr("No he podido leer esa biblioteca. Prueba con otra parte (guardadas, top, playlist).");
+  }
+};
+
+$("exportLib").onclick = () => {
+  const p = loadProfiles();
+  const mine = [...S.mix].length ? [...S.mix] : Object.keys(p);
+  if(!mine.length) return setupErr("No hay ninguna biblioteca guardada que copiar.");
+  const payload = mine.map(n => p[n]).filter(Boolean);
+  const code = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+  navigator.clipboard.writeText(code).then(
+    () => { $("exportLib").textContent = "Código copiado"; setTimeout(() => $("exportLib").textContent = "Copiar mi código para un amigo", 2000); },
+    () => prompt("Copia este código y mándaselo:", code)
+  );
+};
+
+$("importLib").onclick = () => {
+  const code = prompt("Pega aquí el código que te han pasado:");
+  if(!code) return;
+  try{
+    const list = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+    const p = loadProfiles();
+    list.forEach(x => { if(x && x.n && Array.isArray(x.t)){ p[x.n] = x; S.mix.add(x.n); } });
+    writeProfiles(p);
+    renderProfiles();
+    $("setupErr").classList.add("hidden");
+  }catch(e){ setupErr("Ese código no vale. Tiene que ser el texto entero, sin cortar."); }
+};
+
 /* ---- empezar ---- */
 $("start").onclick = async () => {
   $("setupErr").classList.add("hidden");
   $("setupLoad").classList.remove("hidden");
   $("start").disabled = true;
+  let pool_len = 0;
   try{
     let pool;
     S.cands = []; S.terms = [];
-    if(S.tab === "spotify"){
+    if(S.mix.size){
+      $("loadMsg").textContent = "Mezclando bibliotecas…";
+      const cands = profileTracks([...S.mix]);
+      if(!cands.length) throw new Error("vacio");
+      pool = await resolvePool(cands, 14);
+      S.cands = cands;
+      S.label = [...S.mix].join(" + ");
+    }else if(S.tab === "spotify"){
       if(!SP.token) throw new Error("sinlogin");
       $("loadMsg").textContent = "Leyendo tu biblioteca…";
       const cands = await spotifyCandidates();
       if(!cands.length) throw new Error("vacio");
-      pool = await resolvePool(cands, 30);
+      pool = await resolvePool(cands, 14);
       S.cands = cands;                       // lo que resolvePool no llegó a gastar
       S.label = $("source").value === "playlist"
         ? $("playlist").options[$("playlist").selectedIndex].text
@@ -621,14 +773,16 @@ $("start").onclick = async () => {
       });
       S.label = [...S.vibes].concat(custom ? [custom] : []).join(" + ") || custom;
     }
-    if(pool.length < 8) throw new Error("pocas");
+    if(pool.length < 8){ pool_len = pool.length; throw new Error("pocas"); }
     S.pool = pool; S.queue = shuffle(pool.slice());
     S.keys = new Set(pool.map(t => t.key));
     S.round = 0; S.score = 0; S.hits = 0; S.marks = [];
     nextTrack();
   }catch(err){
     setupErr(
-      err.message === "pocas"   ? "Han salido muy pocas canciones con fragmento disponible. Prueba con otra fuente o marca más estilos."
+      err.message === "pocas"   ? (lastTried > 8 && pool_len === 0
+            ? "Apple no está devolviendo nada. Suele ser que ha cortado por exceso de búsquedas: espera dos o tres minutos, cierra las otras pestañas del juego y vuelve a darle."
+            : `Solo he podido emparejar ${pool_len} canciones con fragmento. Prueba con otra fuente o marca más estilos.`)
     : err.message === "vacio"   ? "Ahí no hay canciones. Elige otra fuente."
     : err.message === "nada"    ? "Marca al menos un estilo o escribe algún artista."
     : err.message === "sinlogin"? "Conecta primero tu cuenta de Spotify, o cambia a Estilos y artistas."
@@ -654,7 +808,7 @@ function nextTrack(){
   audio.load();
   audio.onloadedmetadata = () => {
     const dur = isFinite(audio.duration) ? audio.duration : 30;
-    S.offset = Math.random() * Math.max(0, dur - STAGES[STAGES.length - 1] - 0.5);
+    S.offset = S.start === "begin" ? 0 : Math.random() * Math.max(0, dur - STAGES[STAGES.length - 1] - 0.5);
   };
 
   $("guess").value = "";
@@ -820,7 +974,7 @@ function finishRound(won, pts){
     ? `La cazaste en ${S.stage + 1} ${S.stage === 0 ? "intento" : "intentos"} · +${pts} puntos`
     : "Se te escapó. Era esta";
   $("revTitle").textContent = S.track.title;
-  $("revArtist").textContent = S.track.artist;
+  $("revArtist").textContent = S.track.artist + (S.track.who ? "  ·  de la biblioteca de " + S.track.who : "");
   $("revArt").src = S.track.art;
   $("next").textContent = (S.mode === "run" && S.round >= RUN_LEN) ? "Ver resultado" : "Siguiente";
   show("reveal");
