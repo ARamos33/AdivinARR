@@ -418,12 +418,27 @@ async function artistCatalog(artist){
   return list;
 }
 
+// coletillas que sí son la misma canción
+const SUFIJO = /^(remix|remaster|remastered|live|en vivo|version|versi.n|radio edit|edit|acoustic|ac.stico|deluxe|extended|mix|single|bonus|intro|outro|\d{4})\b/;
+
+// "Sola" no puede emparejar con "Solamente tú": solo el título exacto, o que lo
+// que sobre sea una coletilla de versión
+function titleMatch(a, b){
+  const x = norm(a), y = norm(b);
+  if(!x || !y) return false;
+  if(x === y) return true;
+  const corto = x.length < y.length ? x : y;
+  const largo = x.length < y.length ? y : x;
+  if(corto.length < 4) return false;
+  if(!largo.startsWith(corto + " ")) return false;
+  return SUFIJO.test(largo.slice(corto.length + 1));
+}
+
 // busca un título concreto dentro del catálogo ya descargado del artista
 function pickFromCatalog(list, artists, title){
-  const nt = norm(title);
   const usable = list.filter(r => artistMatch(artists, r.artist));
-  return usable.find(r => norm(r.title) === nt)
-      || usable.find(r => norm(r.title).startsWith(nt) || nt.startsWith(norm(r.title)))
+  return usable.find(r => norm(r.title) === norm(title))
+      || usable.find(r => titleMatch(r.title, title))
       || null;
 }
 
