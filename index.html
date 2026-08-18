@@ -339,8 +339,11 @@ function jsonp(url){
   });
 }
 
-/* ---- catálogo de fragmentos (Apple) ---- */
+/* ---- fuentes de fragmentos: Deezer primero, Apple de suplente ----
+   Apple bloquea la IP entera (403) si le llueven peticiones, así que se pide
+   por artista en vez de por canción y se guarda todo lo encontrado. */
 const IT = "https://itunes.apple.com/search?country=ES&media=music&entity=song&";
+const DZ = "https://api.deezer.com/";
 // versiones que no son la original: si cuela una, suena algo que no reconoces
 const FAKE = /karaoke|tribute|made popular by|originally performed|in the style of|as made famous|instrumental|cover version|8-bit|lullaby|piano version|remaster.*karaoke/i;
 
@@ -349,38 +352,87 @@ function sameArtist(a, b){
   if(!x || !y) return false;
   return x === y || x.includes(y) || y.includes(x);
 }
-// Spotify y Apple no ordenan igual los artistas de una colaboración: basta con
+// las plataformas no ordenan igual los artistas de una colaboración: basta con
 // que compartan una palabra con peso para darlo por bueno
-function artistMatch(list, appleName){
-  const words = new Set(norm(appleName).split(" ").filter(w => w.length > 2));
+function artistMatch(list, other){
+  const words = new Set(norm(other).split(" ").filter(w => w.length > 2));
   return list.some(a => {
-    if(sameArtist(a, appleName)) return true;
+    if(sameArtist(a, other)) return true;
     const mine = norm(a).split(" ").filter(w => w.length > 2);
     return mine.length && words.size && mine.some(w => words.has(w));
   });
 }
-function isFake(r){ return FAKE.test(`${r.trackName} ${r.collectionName||""} ${r.artistName}`); }
+function isFake(t){ return FAKE.test(`${t.title} ${t.album||""} ${t.artist}`); }
+function tkey(artist, title){ return norm(artist) + "|" + norm(title); }
 
-async function tracksForTerm(term){
-  let out = [];
-  try{ out = (await jsonp(IT + "limit=14&attribute=artistTerm&term=" + encodeURIComponent(term))).results || []; }catch(e){}
-  if(out.length < 4){
-    try{ out = out.concat((await jsonp(IT + "limit=14&term=" + encodeURIComponent(term))).results || []); }catch(e){}
-  }
-  // solo temas del artista que pediste, y nada de karaokes ni versiones
-  return out.filter(r => r.previewUrl && !isFake(r) && sameArtist(r.artistName, term));
+/* ---- caché de fragmentos ya encontrados ---- */
+let CACHE = {};
+try{ CACHE = JSON.parse(localStorage.getItem("adv_previews") || "{}"); }catch(e){ CACHE = {}; }
+let cacheTimer = null;
+function cacheSave(){
+  clearTimeout(cacheTimer);
+  cacheTimer = setTimeout(() => {
+    try{
+      const keys = Object.keys(CACHE);
+      if(keys.length > 3000) keys.slice(0, keys.length - 3000).forEach(k => delete CACHE[k]);
+      localStorage.setItem("adv_previews", JSON.stringify(CACHE));
+    }catch(e){}
+  }, 1200);
+}
+function cachePut(t){
+  CACHE[t.key] = { t:t.title, r:t.artist, p:t.preview, a:t.art };
+  cacheSave();
+}
+function cacheHit(artist, title, who){
+  const c = CACHE[tkey(artist, title)];
+  return c ? { title:c.t, artist:c.r, preview:c.p, art:c.a, who, key:tkey(artist, title) } : null;
 }
 
-async function findPreview(artists, title, who){
-  const list = Array.isArray(artists) ? artists : [artists];
-  let res = [];
-  try{ res = (await jsonp(IT + "limit=10&term=" + encodeURIComponent(list[0] + " " + title))).results || []; }catch(e){ return null; }
+/* ---- una petición por artista: devuelve su catálogo normalizado ---- */
+const catalogs = new Map();
+
+async function deezerCatalog(artist){
+  const d = await jsonp(DZ + "search?limit=50&output=jsonp&q=" + encodeURIComponent('artist:"' + artist + '"'));
+  return (d.data || []).filter(r => r.preview).map(r => ({
+    title: r.title, artist: (r.artist && r.artist.name) || artist,
+    album: (r.album && r.album.title) || "",
+    preview: r.preview, art: (r.album && (r.album.cover_medium || r.album.cover)) || ""
+  }));
+}
+async function appleCatalog(artist){
+  const d = await jsonp(IT + "limit=40&attribute=artistTerm&term=" + encodeURIComponent(artist));
+  return (d.results || []).filter(r => r.previewUrl).map(r => ({
+    title: r.trackName, artist: r.artistName, album: r.collectionName || "",
+    preview: r.previewUrl, art: (r.artworkUrl100 || "").replace("100x100","300x300")
+  }));
+}
+
+async function artistCatalog(artist){
+  const k = norm(artist);
+  if(catalogs.has(k)) return catalogs.get(k);
+  let list = [];
+  try{ list = await deezerCatalog(artist); }catch(e){}
+  if(!list.length){ try{ list = await appleCatalog(artist); }catch(e){} }
+  list = list.filter(r => r.title && !isFake(r));
+  catalogs.set(k, list);
+  return list;
+}
+
+// busca un título concreto dentro del catálogo ya descargado del artista
+function pickFromCatalog(list, artists, title){
   const nt = norm(title);
-  const usable = res.filter(r => r.previewUrl && !isFake(r) && artistMatch(list, r.artistName));
-  let best = usable.find(r => norm(r.trackName) === nt)
-          || usable.find(r => norm(r.trackName).startsWith(nt) || nt.startsWith(norm(r.trackName)));
-  if(!best) return null;               // antes se colaba cualquier cosa: mejor saltarla
-  return { title, artist: list[0], who, preview: best.previewUrl, art: (best.artworkUrl100||"").replace("100x100","300x300"), key: norm(list[0])+"|"+nt };
+  const usable = list.filter(r => artistMatch(artists, r.artist));
+  return usable.find(r => norm(r.title) === nt)
+      || usable.find(r => norm(r.title).startsWith(nt) || nt.startsWith(norm(r.title)))
+      || null;
+}
+
+// para el modo estilos: el catálogo entero de un artista, listo para jugar
+async function tracksForTerm(term){
+  const list = await artistCatalog(term);
+  return list.filter(r => sameArtist(r.artist, term)).map(r => ({
+    title: r.title, artist: r.artist, preview: r.preview, art: r.art, key: tkey(r.artist, r.title)
+  }));
 }
 
 /* =============================================================
@@ -489,28 +541,49 @@ async function spotifyCandidates(){
 }
 
 let lastTried = 0;
+
+/* Resolver el bombo: primero lo que ya está en caché (cero peticiones), y lo
+   que falte agrupado por artista, una sola petición por cada uno. */
 async function resolvePool(cands, want){
   const pool = [];
   lastTried = 0;
-  // de cuatro en cuatro y con pausa: Apple corta el grifo si se le pide de golpe
-  while(cands.length && pool.length < want){
-    const batch = cands.splice(0, 4);
-    lastTried += batch.length;
-    const found = await Promise.all(batch.map(c => findPreview(c.artists || c.artist, c.title, c.who).catch(() => null)));
-    found.forEach(f => { if(f) pool.push(f); });
+
+  for(let i = cands.length - 1; i >= 0 && pool.length < want; i--){
+    const hit = cacheHit(cands[i].artist, cands[i].title, cands[i].who);
+    if(hit){ pool.push(hit); cands.splice(i, 1); }
+  }
+  if(pool.length >= want) return pool;
+
+  const grupos = new Map();
+  cands.forEach(c => {
+    const k = norm(c.artist);
+    if(!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(c);
+  });
+  // empezar por los artistas de los que tienes más canciones: más rendimiento
+  // por petición
+  const orden = [...grupos.values()].sort((a, b) => b.length - a.length);
+
+  for(const grupo of orden){
+    if(pool.length >= want) break;
+    lastTried++;
+    const list = await artistCatalog(grupo[0].artist).catch(() => []);
+    for(const c of grupo){
+      const hit = pickFromCatalog(list, c.artists || [c.artist], c.title);
+      if(!hit) continue;
+      const t = { title:c.title, artist:c.artist, who:c.who, preview:hit.preview, art:hit.art, key:tkey(c.artist, c.title) };
+      cachePut(t);
+      pool.push(t);
+      const at = cands.indexOf(c); if(at >= 0) cands.splice(at, 1);
+      if(pool.length >= want) break;
+    }
     $("loadMsg").textContent = `Preparando canciones… ${pool.length}`;
-    if(cands.length && pool.length < want) await new Promise(r => setTimeout(r, 250));
+    await new Promise(r => setTimeout(r, 120));
   }
   return pool;
 }
 
-function fromApple(r){
-  return {
-    title: r.trackName, artist: r.artistName, preview: r.previewUrl,
-    art: (r.artworkUrl100 || "").replace("100x100","300x300"),
-    key: norm(r.artistName) + "|" + norm(r.trackName)
-  };
-}
+function fromApple(r){ return r; }   // los catálogos ya vienen normalizados
 
 /* El bombo se rellena solo mientras juegas: en modo sin límite no se repite
    hasta agotar de verdad la fuente. */
@@ -521,15 +594,12 @@ async function topUp(){
   try{
     let added = [];
     if((S.mix.size || S.tab === "spotify") && S.cands.length){
-      const batch = S.cands.splice(0, 6);
-      const found = await Promise.all(batch.map(c => findPreview(c.artists || c.artist, c.title, c.who).catch(() => null)));
-      added = found.filter(Boolean);
+      added = await resolvePool(S.cands, 8);
     }else if(S.terms.length){
-      const list = await tracksForTerm(S.terms.shift()).catch(() => []);
-      added = list.map(fromApple);
+      added = await tracksForTerm(S.terms.shift()).catch(() => []);
     }
     added.forEach(t => {
-      if(S.keys.has(t.key)) return;
+      if(!t || S.keys.has(t.key)) return;
       S.keys.add(t.key);
       S.pool.push(t);
       S.queue.splice(Math.floor(Math.random() * (S.queue.length + 1)), 0, t);
@@ -764,12 +834,15 @@ $("start").onclick = async () => {
       if(!terms.length) throw new Error("nada");
       const first = terms.splice(0, 8);
       S.terms = terms;                       // el resto entra sobre la marcha
-      const lists = await Promise.all(first.map(t => tracksForTerm(t).catch(() => [])));
+      const lists = [];
+      for(const t of first){                       // en serie: nada de ráfagas
+        lists.push(await tracksForTerm(t).catch(() => []));
+        $("loadMsg").textContent = `Buscando canciones… ${lists.flat().length}`;
+      }
       const seen = new Set(); pool = [];
-      lists.flat().forEach(r => {
-        const t = fromApple(r);
-        if(seen.has(t.key)) return; seen.add(t.key);
-        pool.push(t);
+      lists.flat().forEach(t => {
+        if(!t || seen.has(t.key)) return; seen.add(t.key);
+        t.preview && pool.push(t);
       });
       S.label = [...S.vibes].concat(custom ? [custom] : []).join(" + ") || custom;
     }
@@ -781,7 +854,7 @@ $("start").onclick = async () => {
   }catch(err){
     setupErr(
       err.message === "pocas"   ? (lastTried > 8 && pool_len === 0
-            ? "Apple no está devolviendo nada. Suele ser que ha cortado por exceso de búsquedas: espera dos o tres minutos, cierra las otras pestañas del juego y vuelve a darle."
+            ? "Ni Deezer ni Apple están devolviendo nada. Revisa la conexión y vuelve a intentarlo en un minuto."
             : `Solo he podido emparejar ${pool_len} canciones con fragmento. Prueba con otra fuente o marca más estilos.`)
     : err.message === "vacio"   ? "Ahí no hay canciones. Elige otra fuente."
     : err.message === "nada"    ? "Marca al menos un estilo o escribe algún artista."
@@ -897,14 +970,23 @@ let sugToken = 0, sugTimer = null;
 async function catalogSearch(q){
   if(sugCache.has(q)) return sugCache.get(q);
   let res = [];
-  try{ res = (await jsonp(IT + "limit=10&term=" + encodeURIComponent(q))).results || []; }catch(e){}
+  try{
+    const d = await jsonp(DZ + "search?limit=10&output=jsonp&q=" + encodeURIComponent(q));
+    res = (d.data || []).map(r => ({ title:r.title, artist:(r.artist && r.artist.name) || "", album:(r.album && r.album.title) || "" }));
+  }catch(e){}
+  if(!res.length){
+    try{
+      const d = await jsonp(IT + "limit=10&term=" + encodeURIComponent(q));
+      res = (d.results || []).map(r => ({ title:r.trackName, artist:r.artistName, album:r.collectionName || "" }));
+    }catch(e){}
+  }
   const seen = new Set(), out = [];
   res.forEach(r => {
-    if(!r.trackName || !r.artistName || isFake(r)) return;
-    const k = norm(r.artistName) + "|" + norm(r.trackName);
+    if(!r.title || !r.artist || isFake(r)) return;
+    const k = norm(r.artist) + "|" + norm(r.title);
     if(seen.has(k)) return;
     seen.add(k);
-    out.push({ title: r.trackName, artist: r.artistName });
+    out.push({ title: r.title, artist: r.artist });
   });
   sugCache.set(q, out);
   return out;
