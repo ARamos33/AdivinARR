@@ -507,8 +507,14 @@ async function spotifyCandidates(){
   if(src === "saved"){
     const first = await api("/me/tracks?limit=1");
     const total = first.total || 0;
-    const offsets = new Set([0]);
-    while(offsets.size < Math.min(4, Math.ceil(total / 50) || 1)) offsets.add(Math.floor(Math.random() * Math.max(1, total - 50)));
+    // Spotify solo da 50 seguidas y están ordenadas por fecha: con pocas
+    // ventanas salen siempre las mismas épocas. Se cogen muchas, repartidas.
+    const ventanas = Math.min(10, Math.ceil(total / 50) || 1);
+    const offsets = new Set();
+    const paso = Math.max(1, Math.floor(total / ventanas));
+    for(let v = 0; v < ventanas; v++){
+      offsets.add(Math.min(Math.max(0, total - 50), v * paso + Math.floor(Math.random() * paso)));
+    }
     for(const o of offsets){
       const d = await api(`/me/tracks?limit=50&offset=${o}`);
       items = items.concat((d.items || []).map(i => i.track));
@@ -521,8 +527,12 @@ async function spotifyCandidates(){
     const pid = $("playlist").value;
     const first = await api(`/playlists/${pid}/items?limit=1`);
     const total = first.total || 0;
-    const offsets = new Set([0]);
-    while(offsets.size < Math.min(3, Math.ceil(total / 50) || 1)) offsets.add(Math.floor(Math.random() * Math.max(1, total - 50)));
+    const ventanas = Math.min(8, Math.ceil(total / 50) || 1);
+    const offsets = new Set();
+    const paso = Math.max(1, Math.floor(total / ventanas));
+    for(let v = 0; v < ventanas; v++){
+      offsets.add(Math.min(Math.max(0, total - 50), v * paso + Math.floor(Math.random() * paso)));
+    }
     for(const o of offsets){
       const d = await api(`/playlists/${pid}/items?limit=50&offset=${o}`);
       items = items.concat((d.items || []).map(i => i.item || i.track));
@@ -544,43 +554,51 @@ let lastTried = 0;
 
 /* Resolver el bombo: primero lo que ya está en caché (cero peticiones), y lo
    que falte agrupado por artista, una sola petición por cada uno. */
+const POR_ARTISTA = 2;   // tope por tanda, para que no te salga siempre el mismo
+
 async function resolvePool(cands, want){
   const pool = [];
+  const cuenta = new Map();
   lastTried = 0;
+  const cabe = a => (cuenta.get(norm(a)) || 0) < POR_ARTISTA;
+  const apunta = a => cuenta.set(norm(a), (cuenta.get(norm(a)) || 0) + 1);
 
+  // 1) lo que ya está en caché: gratis, sin pedir nada
   for(let i = cands.length - 1; i >= 0 && pool.length < want; i--){
+    if(!cabe(cands[i].artist)) continue;
     const hit = cacheHit(cands[i].artist, cands[i].title, cands[i].who);
-    if(hit){ pool.push(hit); cands.splice(i, 1); }
+    if(hit){ apunta(cands[i].artist); pool.push(hit); cands.splice(i, 1); }
   }
-  if(pool.length >= want) return pool;
+  if(pool.length >= want) return shuffle(pool);
 
+  // 2) el resto, agrupado por artista (una petición por cada uno) y en orden
+  //    aleatorio, que si no el bombo lo acaparan los artistas más repetidos
   const grupos = new Map();
   cands.forEach(c => {
     const k = norm(c.artist);
     if(!grupos.has(k)) grupos.set(k, []);
     grupos.get(k).push(c);
   });
-  // empezar por los artistas de los que tienes más canciones: más rendimiento
-  // por petición
-  const orden = [...grupos.values()].sort((a, b) => b.length - a.length);
 
-  for(const grupo of orden){
+  for(const grupo of shuffle([...grupos.values()])){
     if(pool.length >= want) break;
+    if(!cabe(grupo[0].artist)) continue;
     lastTried++;
     const list = await artistCatalog(grupo[0].artist).catch(() => []);
-    for(const c of grupo){
+    for(const c of shuffle(grupo.slice())){
+      if(!cabe(c.artist) || pool.length >= want) break;
       const hit = pickFromCatalog(list, c.artists || [c.artist], c.title);
       if(!hit) continue;
       const t = { title:c.title, artist:c.artist, who:c.who, preview:hit.preview, art:hit.art, key:tkey(c.artist, c.title) };
       cachePut(t);
+      apunta(c.artist);
       pool.push(t);
       const at = cands.indexOf(c); if(at >= 0) cands.splice(at, 1);
-      if(pool.length >= want) break;
     }
     $("loadMsg").textContent = `Preparando canciones… ${pool.length}`;
     await new Promise(r => setTimeout(r, 120));
   }
-  return pool;
+  return shuffle(pool);
 }
 
 function fromApple(r){ return r; }   // los catálogos ya vienen normalizados
