@@ -35,6 +35,8 @@ function guardar() {
 
 /* ---------- Cuentas ---------- */
 
+const GRUPOS = { min: 'Minerales', gua: 'Piezas de guardián', mon: 'Monstruos', dra: 'Dragones', nat: 'Bichos, plantas y pesca' };
+
 /** Materiales que faltan de una pieza desde su nivel hasta `hasta` (incluye comprarla si no la tienes). */
 function falta(p, desde = st.niveles[p.id], hasta = 4) {
   const m = new Map();
@@ -64,6 +66,17 @@ function necesidades(soloMias = st.solo) {
 }
 /** Cosas que merece la pena vender (fuera bichos, plantas y peces, que sirven para cocinar). */
 const vendible = (id) => MATS[id].g !== 'nat' && MATS[id].e >= 5;
+/** Orden de los materiales: por grupo y, dentro, juntos los que salen del mismo sitio (todo lo de lizalfos, todo lo de Elden…). */
+const FAMILIA = ['Bokoblin', 'Moblin', 'Lizalfos', 'Lizalfos ígneo', 'Lizalfos gélido', 'Lizalfos eléctrico', 'Centaleón', 'Hinox', 'Moldora',
+  'Keese', 'Keese de fuego', 'Keese de hielo', 'Keese eléctrico', 'Chuchu', 'Chuchu ígneo', 'Chuchu gélido', 'Chuchu eléctrico', 'Octorok pétreo', 'Elden', 'Nayen', 'Faren'];
+const NATURA = ['Animal_Insect', 'Item_Mushroom', 'Item_Plant', 'Item_Fruit', 'BeeHome', 'Item_Fish', 'Animal_Fish'];
+const clave = (id) => {
+  const m = MATS[id];
+  const g = Object.keys(GRUPOS).indexOf(m.g);
+  const f = m.g === 'nat' ? NATURA.findIndex((x) => id.startsWith(x)) : m.g === 'mon' || m.g === 'dra' ? FAMILIA.indexOf(m.q) : 0;
+  return g * 1e6 + f * 1e4 - m.e;
+};
+const juntos = (a, b) => clave(a) - clave(b) || MATS[a].n.localeCompare(MATS[b].n, 'es');
 const completo = (s) => s.p.every((p) => st.niveles[p.id] >= (p.lv.length || 0));
 const alguna = (s) => s.p.some((p) => st.niveles[p.id] >= 0);
 
@@ -206,7 +219,7 @@ function htmlTarjeta(s) {
     const estrellas = p.lv.map((_, i) => `<button class="arm-e${v > i ? ' on' : ''}" data-pieza="${p.id}" data-n="${i + 1}" aria-pressed="${v > i}" aria-label="${esc(s.n)}, ${esc(p.n)}: ${i + 1} ${i ? 'estrellas' : 'estrella'}">${ESTRELLA}</button>`).join('');
     return `<li class="${v < 0 ? 'no' : ''}"><label><input type="checkbox" data-tengo="${p.id}" ${v >= 0 ? 'checked' : ''}><i></i><span>${esc(p.n)}</span></label>${estrellas && `<div class="arm-es">${estrellas}</div>`}</li>`;
   }).join('');
-  const mats = [...f].map(([id, c]) => {
+  const mats = [...f].sort((a, b) => juntos(a[0], b[0])).map(([id, c]) => {
     const hay = Math.min(st.tengo[id] ?? 0, c);
     return `<button class="arm-m${hay >= c ? ' ok' : ''}" ${MATS[id].q ? `data-mapa="${esc(MATS[id].q)}"` : 'disabled'}><b>${hay && hay < c ? `${hay}/${c}` : c}</b> ${esc(MATS[id].n)}</button>`;
   }).join('');
@@ -233,7 +246,11 @@ function vistaArmaduras() {
     + `<label class="arm-op"><span><b>Contar también las joyas</b><small>Diademas y pendientes: no dan bonus de conjunto.</small></span><span class="switch"><input type="checkbox" data-op="joyas" ${st.joyas ? 'checked' : ''}><span></span></span></label>`;
 }
 
-const GRUPOS = { min: 'Minerales', gua: 'Piezas de guardián', mon: 'Monstruos', dra: 'Dragones', nat: 'Bichos, plantas y pesca' };
+/** Nombre con el pin pegado a la última palabra, para que no se quede solo en otra línea. */
+function conPin(m) {
+  const i = m.n.lastIndexOf(' ') + 1;
+  return m.q ? `${esc(m.n.slice(0, i))}<span class="arm-np">${esc(m.n.slice(i))}${PIN}</span>` : esc(m.n);
+}
 function subMat(id, e) {
   // Lo que sobra se cuenta contra TODAS las armaduras, aunque la lista esté filtrada: así no vendes algo que te hará falta
   const hay = st.tengo[id] ?? 0, total = necesidades(false).m.get(id)?.n ?? 0, sobra = hay - total, m = MATS[id];
@@ -252,10 +269,10 @@ function vistaMateriales() {
   let h = `<label class="arm-op"><span><b>Solo las armaduras que tengo</b><small>Quita de la lista lo de las que aún no has conseguido.</small></span><span class="switch"><input type="checkbox" data-op="solo" ${st.solo ? 'checked' : ''}><span></span></span></label>`;
   for (const [g, t] of Object.entries(GRUPOS)) {
     const l = [...nec.m].filter(([id]) => MATS[id].g === g)
-      .sort((a, b) => ((st.tengo[a[0]] ?? 0) >= a[1].n) - ((st.tengo[b[0]] ?? 0) >= b[1].n) || MATS[a[0]].n.localeCompare(MATS[b[0]].n, 'es'));
+      .sort((a, b) => juntos(a[0], b[0]));
     if (!l.length) continue;
     h += `<h2>${t}</h2><ul class="arm-lista">${l.map(([id, e]) => `<li data-mat="${id}" class="${(st.tengo[id] ?? 0) >= e.n ? 'ok' : ''}">
-      <button class="arm-n" ${MATS[id].q ? `data-mapa="${esc(MATS[id].q)}"` : 'disabled'}><span>${esc(MATS[id].n)}${MATS[id].q ? PIN : ''}</span><small>${subMat(id, e)}</small></button>
+      <button class="arm-n" ${MATS[id].q ? `data-mapa="${esc(MATS[id].q)}"` : 'disabled'}><span>${conPin(MATS[id])}</span><small>${subMat(id, e)}</small></button>
       <div class="arm-c"><button data-mas="-1" aria-label="Quitar uno">−</button><input type="number" inputmode="numeric" min="0" max="999" value="${st.tengo[id] ?? 0}" aria-label="Cuántos tienes de ${esc(MATS[id].n)}"><button data-mas="1" aria-label="Sumar uno">+</button><span>de ${e.n}</span></div></li>`).join('')}</ul>`;
   }
   return h;
@@ -268,17 +285,22 @@ function filaVenta(id, texto, ok) {
 /** Qué se puede vender ya. Se cuenta siempre con todas las armaduras, tengas o no la pieza, para no vender de más. */
 function vistaVender() {
   const nec = necesidades(false), m = nec.m;
-  const ids = Object.keys(MATS).filter(vendible).sort((a, b) => MATS[b].e - MATS[a].e);
-  const libres = ids.filter((id) => !m.has(id)), buenos = libres.filter((id) => MATS[id].e >= 20), resto = libres.filter((id) => MATS[id].e < 20);
+  // Las piezas de guardián van siempre enteras y juntas; del resto, lo barato se queda en fichas pequeñas
+  const ids = Object.keys(MATS).filter(vendible).sort(juntos), bueno = (id) => MATS[id].g === 'gua' || MATS[id].e >= 20;
+  const libres = ids.filter((id) => !m.has(id)), buenos = libres.filter(bueno), resto = libres.filter((id) => !bueno(id));
   const sobra = (id) => (st.tengo[id] ?? 0) - m.get(id).n;
-  const guarda = ids.filter((id) => m.has(id) && MATS[id].e >= 20).sort((a, b) => (sobra(b) > 0) - (sobra(a) > 0) || MATS[b].e - MATS[a].e);
+  const guarda = ids.filter((id) => m.has(id));
+  const lista = (l, fila) => Object.entries(GRUPOS).map(([g, t]) => {
+    const x = l.filter((id) => MATS[id].g === g);
+    return x.length ? `<h3>${t}</h3><ul class="arm-lista">${x.map(fila).join('')}</ul>` : '';
+  }).join('');
   const para = (id) => [...m.get(id).de.keys()].join(', ');
   return `<div class="arm-res">${resumen(nec)}</div>
     <h2>Véndelo todo</h2><p class="arm-txt">Ya no te lo pide ninguna armadura. El número son las rupias que dan por cada uno.</p>
-    <ul class="arm-lista">${buenos.map((id) => filaVenta(id, st.tengo[id] ? `Tienes ${st.tengo[id]}: ${fmt(st.tengo[id] * MATS[id].e)} rupias` : 'Sin uso para mejorar', true)).join('')}</ul>
-    ${resto.length ? `<div class="arm-vende">${resto.map((id) => `<span>${esc(MATS[id].n)} <b>${MATS[id].e}</b></span>`).join('')}</div>` : ''}
+    ${lista(buenos, (id) => filaVenta(id, st.tengo[id] ? `Tienes ${st.tengo[id]}: ${fmt(st.tengo[id] * MATS[id].e)} rupias` : 'Sin uso para mejorar', true))}
+    ${resto.length ? `<h3>Calderilla</h3><div class="arm-vende">${resto.map((id) => `<span>${esc(MATS[id].n)} <b>${MATS[id].e}</b></span>`).join('')}</div>` : ''}
     <h2>Vende solo lo que pase de aquí</h2><p class="arm-txt">Todavía hacen falta. Cuando acabes esas armaduras pasarán solos a la lista de arriba.</p>
-    <ul class="arm-lista">${guarda.map((id) => filaVenta(id, sobra(id) > 0 ? `<em>Vende ${fmt(sobra(id))}: ${fmt(sobra(id) * MATS[id].e)} rupias.</em> Guarda ${m.get(id).n}` : `Guarda ${m.get(id).n}: ${esc(para(id))}`, sobra(id) > 0)).join('')}</ul>
+    ${lista(guarda, (id) => filaVenta(id, sobra(id) > 0 ? `<em>Vende ${fmt(sobra(id))}: ${fmt(sobra(id) * MATS[id].e)} rupias.</em> Guarda ${m.get(id).n}` : `Guarda ${m.get(id).n}: ${esc(para(id))}`, sobra(id) > 0))}
     <p class="arm-txt">Las piezas de guardián también sirven para flechas y armas ancestrales: si las usas, quédate unas pocas aunque ya no te las pida ninguna armadura.</p>`;
 }
 
