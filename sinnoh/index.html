@@ -25,7 +25,7 @@ select,.txt{min-height:46px;padding:9px 14px;border:1px solid var(--linea);borde
 .bo.im{background:#f6f8f8;color:var(--hondo)}
 .bo.ar:not(.off){box-shadow:0 0 0 2px var(--laca),0 0 0 4px var(--perla),0 10px 30px -8px #ff9dbd88}.bo.no:not(.off){box-shadow:0 0 0 2px var(--laca),0 0 0 4px var(--oro)}.bo.sa:not(.off){box-shadow:0 0 0 2px var(--laca),0 0 0 4px var(--agua)}
 .bo.off{background:linear-gradient(160deg,#0e3743,#072731);box-shadow:inset 0 0 0 1px var(--linea);color:var(--niebla)}
-.bo.off .p{filter:brightness(0) opacity(.42)}.bo.off>img{filter:grayscale(1) brightness(.5)}
+.bo.off .p{filter:brightness(0) opacity(.42)}.bo.off>img{filter:grayscale(1) brightness(.62)}
 .bo.va{background:#03171e;box-shadow:inset 0 0 0 1px #17414d;color:#6d8b94}.bo.va .p{filter:brightness(0) opacity(.5)}
 .bo .et.pr{background:#021218e6;color:#fff;font-size:13px}.bo .et.fav{background:var(--holo);color:var(--hondo)}.bo.off.fav>img{filter:grayscale(.25) brightness(.72)}.bo.off.fav{box-shadow:0 0 0 2px var(--laca),0 0 0 3px var(--plata)}.bo.tn{box-shadow:0 0 0 2px var(--laca),0 0 0 4px var(--oro)!important}
 .bo .mas{position:absolute;top:-6px;right:-6px;z-index:4;background:var(--plata);color:var(--hondo);font-weight:800;font-size:12px;border-radius:4px;padding:2px 6px;text-decoration:none}
@@ -207,12 +207,12 @@ const RM=matchMedia('(prefers-reduced-motion:reduce)').matches,lim=(v,a,b)=>Math
 const dentro=(c,d,g)=>{const u=pic(d,c,g);return`<u>${E(corto[c.t]||c.t)}</u><i class="p" style="${pos(d)}"></i><b>${E(c.n)}</b><small>${E(c.s.split(' · ').pop())}</small><small>${E(c.num)}</small>${u?`<img src="${E(u)}" alt="" ${g?'':'loading="lazy"'} draggable="false" onerror="this.remove()">`:''}`};
 const eur=n=>n==null?'—':n.toLocaleString('es-ES',{style:'currency',currency:'EUR',maximumFractionDigits:n>=100?0:2});
 const kw=c=>REAL&&c.tc?'en/'+c.tc:null,kj=c=>REAL&&c.ja?'ja/'+c.ja:null;
-let PR={};try{PR=JSON.parse(localStorage.getItem('mi-sinnoh-precios'))||{}}catch{}
+let PR={};try{PR=JSON.parse(localStorage.getItem('mi-sinnoh-precios2'))||{}}catch{}
 const cola2=[],esp={};let act=0,gp=0;const DIA=864e5;
-const sig2=()=>{while(act<6&&cola2.length){const[k,ok]=cola2.shift();act++;fetch('https://api.tcgdex.net/v2/'+k.split('/').map(encodeURIComponent).join('/')).then(r=>r.ok?r.json():r.status==404?{}:Promise.reject()).then(j=>{const c=j.pricing?.cardmarket||{},z=x=>x>0?x:null;PR[k]=[z(c.trend)??z(c.avg30)??z(c['trend-holo'])??z(c.avg),z(c.low)??z(c['low-holo']),Date.now()];clearTimeout(gp);gp=setTimeout(()=>{try{localStorage.setItem('mi-sinnoh-precios',JSON.stringify(PR))}catch{}},600)},()=>{}).finally(()=>{act--;delete esp[k];pon2(k);ok(PR[k]);sig2()})}};
+const sig2=()=>{while(act<6&&cola2.length){const[k,ok]=cola2.shift();act++;fetch('https://api.tcgdex.net/v2/'+k.replace('/','/cards/')).then(r=>r.ok?r.json():r.status==404?{}:Promise.reject()).then(j=>{const c=j.pricing?.cardmarket||{},z=x=>x>0?x:null;PR[k]=[z(c.trend)??z(c.avg30)??z(c['trend-holo'])??z(c.avg),z(c.low)??z(c['low-holo']),Date.now()];clearTimeout(gp);gp=setTimeout(()=>{try{localStorage.setItem('mi-sinnoh-precios2',JSON.stringify(PR))}catch{}},600)},()=>{}).finally(()=>{act--;delete esp[k];pon2(k);ok(PR[k]);sig2()})}};
 const pide=k=>{if(!k)return Promise.resolve(null);if(PR[k]&&Date.now()-PR[k][2]<DIA)return Promise.resolve(PR[k]);return esp[k]??=new Promise(ok=>{cola2.push([k,ok]);sig2()})};
 const txt=(k,q)=>PR[k]?(PR[k][q=='l'?1:0]==null?(q=='l'?'':'sin precio'):(q=='l'?'desde ':'')+eur(PR[k][q=='l'?1:0])):'…';
-const pon2=k=>document.querySelectorAll(`[data-p="${CSS.escape(k)}"]`).forEach(e=>e.textContent=PR[k]?txt(k,e.dataset.q):'sin precio');
+const pon2=k=>document.querySelectorAll(`[data-p="${CSS.escape(k)}"]`).forEach(e=>e.textContent=PR[k]?txt(k,e.dataset.q):e.dataset.q?'':'no carga');
 const oj2=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){oj2.unobserve(e.target);pide(e.target.dataset.p).then(()=>pon2(e.target.dataset.p))}}),{rootMargin:'120px'});
 if(REAL)new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.nodeType==1){if(n.dataset?.p)oj2.observe(n);n.querySelectorAll?.('[data-p]').forEach(e=>oj2.observe(e))}}).observe(document.body,{childList:true,subtree:true});
 const sp=(k,q='')=>k?`<span data-p="${E(k)}" data-q="${q}">${txt(k,q)}</span>`:'';
