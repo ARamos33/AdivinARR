@@ -183,22 +183,22 @@ dialog[open]{animation:sube .5s cubic-bezier(.2,.9,.25,1)}dialog[open]::backdrop
 const vista=1;
 const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const j=f=>window.LOCAL?window.LOCAL[f]:fetch(f).then(r=>r.json());
-const [DEX,CARTAS,NOR]=await Promise.all([j('dex.json'),j('cartas.json?207b8267'),j('normales.json?216e2441')]);
+const [DEX,CARTAS,NOR]=await Promise.all([j('dex.json'),j('cartas.json?8e7c7862'),j('normales.json?a427b239')]);
 const byDex={},byId={};for(const c of [...CARTAS,...NOR]){byId[c.id]=c;for(const d of c.d)(byDex[d]??=[]).push(c)}
 const nom=Object.fromEntries(DEX),X={},de=d=>[...(X[d]||[]),...(byDex[d]||[])],artes=d=>de(d).filter(c=>c.g=='A'),apa=d=>de(d).filter(c=>c.g=='B'),nors=d=>de(d).filter(c=>c.g=='N');
 let st={},db=null,assets=null,dls=null,listo=false,f='todo',cur=null,kc=null;
-const S=d=>st[d]||{},own=d=>S(d).a||[],nl=d=>S(d).nl||(S(d).nc?[S(d).nc]:[]),ten=(d,c)=>(c.g=='N'?nl(d):own(d)).includes(c.id),tieneA=d=>own(d).some(i=>byId[i]?.g=='A'),algo=d=>own(d).length>0;
+const nx=i=>byId[i]?.g!='X',tx=(d,i)=>[...(st[d]?.a||[]),...(st[d]?.nl||[])].includes(i),S=d=>{const s=st[d]||{};return s.n&&s.nl?.length&&!s.nl.some(nx)?{...s,n:false}:s},own=d=>(S(d).a||[]).filter(nx),nl=d=>(S(d).nl||(S(d).nc?[S(d).nc]:[])).filter(nx),ten=(d,c)=>c.g=='X'?tx(d,c.id):(c.g=='N'?nl(d):own(d)).includes(c.id),tieneA=d=>own(d).some(i=>byId[i]?.g=='A'),algo=d=>own(d).length>0;
 const cab=d=>{const c=(byDex[d]||[]).find(c=>c.g=='N'&&c.img);return window.WEB?`background:url(${c.img.replace('_hires.png','.png').replace(/\/large$/,'/small')}) 50% 15%/124% auto;border-radius:10px`:pos(d)};
 const pos=d=>{const i=d-387;return`background-position:${i%11*10}% ${Math.floor(i/11)/9*100}%`};
 const blob=i=>i?'/_blob/'+encodeURIComponent(i):null,fot=(d,id)=>blob(S(d).f?.[id]);
 const orden=[1,2,0,3,4,5,6,7,9],sug=l=>[...l].sort((a,b)=>orden.indexOf(a.o)-orden.indexOf(b.o))[0];
-const kl=(c,d)=>c.g=='A'?'ar':artes(d).length?'no':'sa',est=d=>tieneA(d)?'ar':S(d).n||algo(d)?(artes(d).length&&!S(d).ok?'no':'sa'):'';
+const kl=(c,d)=>c.g=='X'?'':c.g=='A'?'ar':artes(d).length?'no':'sa',est=d=>tieneA(d)?'ar':S(d).n||algo(d)?(artes(d).length&&!S(d).ok?'no':'sa'):'';
 const dec=d=>!tieneA(d)&&!S(d).ok&&artes(d).length&&!artes(d).some(c=>c.o<4);
 const sinc=()=>{for(const k in X)delete X[k];for(const d in st)for(const x of st[d].x||[]){const c={id:x.id,d:[+d],n:x.n,num:'',s:'Sale en la ilustración',y:'',t:'Aparición',g:'A',o:2,img:null,cm:null,x:1};(X[d]??=[]).push(c);byId[c.id]=c}};
 const mia=d=>mio(d)||byId[nl(d)[0]];
 const mio=d=>byId[own(d).find(i=>byId[i]?.g=='A')]||byId[own(d)[0]];
 const url=d=>own(d).map(i=>byId[i]?.g=='A'&&fot(d,i)).find(Boolean)||null;
-const wl=d=>S(d).w||[S(d).oa,S(d).on].filter(Boolean),qui=(d,g)=>wl(d).map(i=>byId[i]).filter(c=>c&&!ten(d,c)&&(g=='N')==(c.g=='N')),objA=d=>qui(d,'A')[0],objN=d=>qui(d,'N')[0];
+const wl=d=>S(d).w||[S(d).oa,S(d).on].filter(Boolean),qui=(d,g)=>wl(d).map(i=>byId[i]).filter(c=>c&&c.g!='X'&&!ten(d,c)&&(g=='N')==(c.g=='N')),objA=d=>qui(d,'A')[0],objN=d=>qui(d,'N')[0];
 const WEB=!!window.WEB,REAL=!!window.LOCAL||WEB,min=c=>c.img?.replace('_hires.png','.png').replace(/\/large$/,'/small'),pic=(d,c,g)=>fot(d,c.id)||(REAL&&c.img?(g?c.img:min(c)):null);
 const aviso=t=>{$('aviso').hidden=!t;$('aviso').firstElementChild.textContent=t||''};
 
@@ -230,7 +230,7 @@ const album=()=>{const q=$('q').value.trim().toLowerCase(),T=new Set;
  if(!$('tira').children.length)$('tira').innerHTML=DEX.map(()=>'<i></i>').join('');DEX.forEach(([d],i)=>$('tira').children[i].className=est(d));
  if($('v-coleccion').hidden)return;anillo();
  const v=DEX.filter(([d,n])=>(!q||n.toLowerCase().includes(q)||String(d).includes(q))&&(f=='todo'||f=='tengo'&&tieneA(d)||f=='falta'&&!tieneA(d)&&!S(d).ok&&artes(d).length||f=='dec'&&dec(d)||f=='obj'&&wl(d).length||f=='sin'&&!artes(d).length));
- $('gr').innerHTML=v.map(([d,n])=>{const m=mia(d),w=objA(d)||objN(d),c=m||w||(REAL?sug(artes(d))||sug(apa(d))||nors(d)[0]:null),k=de(d),t=k.filter(x=>ten(d,x)).length,on=m||S(d).n,u=c&&pic(d,c);
+ $('gr').innerHTML=v.map(([d,n])=>{const m=mia(d),w=objA(d)||objN(d),c=m||w||(REAL?sug(artes(d))||sug(apa(d))||nors(d)[0]:null),k=de(d).filter(c=>c.g!='X'),t=k.filter(x=>ten(d,x)).length,on=m||S(d).n,u=c&&pic(d,c);
   return`<div class="tl"><button class="bo ${est(d)||'no'} ${on?'':'off'}" data-b="${d}" aria-label="${E(n)}, ${d}, tienes ${t} de ${k.length} cartas"><i class="p" style="${pos(d)}"></i>${u?`<img src="${E(u)}" alt="" loading="lazy" draggable="false" onerror="this.remove()">`:''}${!m&&w?'<s class="et">Objetivo</s>':''}</button><p class="pie"><b>${d} ${E(n)}</b><br>${artes(d).length?(tieneA(d)?'Arte conseguido':`${artes(d).length} ${artes(d).length==1?'arte':'artes'}`):'Sin arte todavía'}, ${t} de ${k.length}</p></div>`}).join('')||'<p>Ninguno coincide.</p>';
  $('ct').textContent=`${v.length} Pokémon. ${f=='dec'?'Su único arte es full art, arcoíris o dorada, sin AR ni galería. Decide si buscas una o te vale la normal.':'Toca uno para ver todas sus cartas y marcar las que tienes o quieres.'}`};
 
@@ -325,7 +325,7 @@ const ficha=()=>{const d=cur,s=S(d),a=artes(d),b=apa(d),nn=nors(d);
  $('dn').textContent=nom[d];$('de').textContent=`Número ${d}, ${a.length?a.length+(a.length>1?' artes':' arte'):'sin arte todavía'}`;$('dp').style.cssText=cab(d);$('norm').checked=!!s.n;$('oks').checked=!!s.ok;$('okl').hidden=tieneA(d)||!a.length;
  $('duda').hidden=!s.q;$('duda').textContent=s.q||'';
  let ix=0;suelta();const m=(x,l)=>l.length?`<h3>${x}: ${l.filter(c=>ten(d,c)).length} de ${l.length}</h3><div class="tg">${l.map(c=>tile(c,d,ix++)).join('')}</div>`:'';
- $('dc').innerHTML=m('Artes',a)+m('Ex, promos y shiny',b)+m('Normales',nn)};
+ $('dc').innerHTML=m('Artes',a)+m('Ex, promos y shiny',b)+m('Normales',nn)+m('No cuentan para la colección',de(d).filter(c=>c.g=='X'))};
 
 const cola={};
 const guarda=(d,x)=>{if(!listo){aviso('Todavía no se ha cargado tu colección. Prueba en unos segundos.');pinta();return Promise.resolve()}
@@ -334,9 +334,9 @@ const guarda=(d,x)=>{if(!listo){aviso('Todavía no se ha cargado tu colección. 
 const sinw=(d,id,on)=>on?{w:wl(d).filter(x=>x!=id),oa:null,on:null}:{};
 const marca=(d,id)=>{const c=byId[id];
  if(c.g=='N'){const a=nl(d),on=!a.includes(id),z=on?[...a,id]:a.filter(x=>x!=id);return guarda(d,{nl:z,nc:null,n:z.length>0,...sinw(d,id,on)})}
- const on=!own(d).includes(id);for(const k of c.d){const a=new Set(own(k));on?a.add(id):a.delete(id);guarda(k,{a:[...a],q:null,...sinw(k,id,on)})}};
+ const on=c.g=='X'?!tx(d,id):!own(d).includes(id);for(const k of c.d){const a=new Set(S(k).a||[]);on?a.add(id):a.delete(id);guarda(k,{a:[...a],...(c.g=='X'?{nl:(S(k).nl||[]).filter(i=>i!=id)}:{q:null}),...sinw(k,id,on)})}};
 $('xf').onsubmit=e=>{e.preventDefault();$('dc').classList.remove('reparte');const n=$('xn').value.trim();if(!n)return;const id='x'+Date.now();$('xn').value='';guarda(cur,{x:[...(S(cur).x||[]),{id,n}],w:[...wl(cur),id],oa:null,on:null})};
-const borra=(d,id)=>{const q=a=>(a||[]).filter(i=>i!=id);guarda(d,{x:(S(d).x||[]).filter(x=>x.id!=id),a:q(own(d)),w:q(wl(d)),oa:null,on:null})};
+const borra=(d,id)=>{const q=a=>(a||[]).filter(i=>i!=id);guarda(d,{x:(S(d).x||[]).filter(x=>x.id!=id),a:q(S(d).a),w:q(wl(d)),oa:null,on:null})};
 const quiero=(d,id)=>{const a=wl(d);guarda(d,{w:a.includes(id)?a.filter(x=>x!=id):[...a,id],oa:null,on:null})};
 let sube=null;
 
