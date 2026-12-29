@@ -183,7 +183,7 @@ dialog[open]{animation:sube .5s cubic-bezier(.2,.9,.25,1)}dialog[open]::backdrop
 const vista=1;
 const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const j=f=>window.LOCAL?window.LOCAL[f]:fetch(f).then(r=>r.json());
-const [DEX,CARTAS,NOR]=await Promise.all([j('dex.json'),j('cartas.json?e20a9452'),j('normales.json?216e2441')]);
+const [DEX,CARTAS,NOR]=await Promise.all([j('dex.json'),j('cartas.json?207b8267'),j('normales.json?216e2441')]);
 const byDex={},byId={};for(const c of [...CARTAS,...NOR]){byId[c.id]=c;for(const d of c.d)(byDex[d]??=[]).push(c)}
 const nom=Object.fromEntries(DEX),X={},de=d=>[...(X[d]||[]),...(byDex[d]||[])],artes=d=>de(d).filter(c=>c.g=='A'),apa=d=>de(d).filter(c=>c.g=='B'),nors=d=>de(d).filter(c=>c.g=='N');
 let st={},db=null,assets=null,dls=null,listo=false,f='todo',cur=null,kc=null;
