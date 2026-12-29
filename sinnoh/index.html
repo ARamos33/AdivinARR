@@ -49,7 +49,7 @@ try{if(+(localStorage.getItem(K+'-v')||0)<VS){for(const k in SEMILLA){const o={.
 const em=()=>cb&&cb({docs:Object.keys(D).map(k=>({id:k,data:()=>D[k]})),metadata:{fromCache:false}}),gu=()=>localStorage.setItem(K,JSON.stringify(D));
 window.PON=o=>{D=o;gu();em()};addEventListener('storage',e=>{if(e.key==K&&e.newValue){D=JSON.parse(e.newValue);em()}});
 window.claude={use:async n=>n=='db'?{collection:()=>({onSnapshot:f=>{cb=f;setTimeout(em)}}),doc:p=>({set:async v=>{const k=p.split('/')[1],a=D[k];D[k]=v;try{gu()}catch(e){D[k]=a;throw e}}})}:n=='downloads'?{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click()}}:null}}
-if('serviceWorker'in navigator&&location.protocol=='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js'))</script></head><body>
+if('serviceWorker'in navigator&&location.protocol=='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>document.addEventListener('visibilitychange',()=>document.hidden||r.update().catch(()=>{}))))</script></head><body>
 
 <style>
 .bar0{position:sticky;top:0;z-index:20;background:#05202af2;border-bottom:1px solid #17414d}
